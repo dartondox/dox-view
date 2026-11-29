@@ -9,7 +9,7 @@ description: Use when you add or edit server-rendered HTML pages in a Dox (Dart)
 
 ## Install and set up
 
-Fast way: `dox add view`. It adds the package, `lib/providers/view_provider.dart`, `resources/views/` and a sample `welcome.dox.html`. It never overwrites a file. The steps below are the same by hand, with a config file for globals.
+Fast way: `dox add view`. It adds the package, `lib/providers/view_provider.dart`, `resources/views/` and a sample `welcome.dox.html`. It also makes `resources/views/emails/` when the app has `dox_mailer`. It never overwrites a file. The steps below are the same by hand, with a config file for globals.
 
 1. Add the package:
 
@@ -64,6 +64,8 @@ This reads `resources/views/users/show.dox.html`:
 ```
 
 `View.render('emails/welcome', {'name': 'Ann'})` gives the HTML as a `String`. There is no request in it, so `@guest` shows and `errors` is empty.
+
+`View.renderBytes('emails/welcome', {'name': 'Ann'})` gives the same HTML as UTF-8 bytes (`Uint8List`). On your own engine, use `ViewEngine.renderBytes()`.
 
 ## Output and escaping
 
