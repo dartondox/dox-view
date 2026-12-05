@@ -1,5 +1,7 @@
 import 'dart:collection';
 
+import 'package:dox_annotation/dox_annotation.dart' show JsonReadable;
+
 import 'safe_string.dart';
 import 'scope.dart';
 import 'view_directive.dart';
@@ -374,8 +376,17 @@ Map<Object?, Object?>? _asMap(Object? target) {
   return json;
 }
 
+/// what [JsonReadable.readJson] gives for a key it does not have
+const Object _missing = Object();
+
 /// `target.name`
 Object? readProperty(Object? target, String name) {
+  // a model gives one key of its toJson() with no map; [_missing] when
+  // the map is needed
+  if (target is JsonReadable) {
+    Object? value = target.readJson(name, _missing);
+    if (!identical(value, _missing)) return value;
+  }
   Map<Object?, Object?>? map = _asMap(target);
   if (map != null) {
     Object? value = map[name];
