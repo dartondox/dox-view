@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:dox_annotation/dox_annotation.dart' show JsonReadable;
 import 'package:dox_view/dox_view.dart';
 import 'package:test/test.dart';
 
@@ -24,6 +25,42 @@ class Counter {
   Map<String, dynamic> toJson() {
     calls++;
     return <String, dynamic>{'value': value};
+  }
+}
+
+/// a model with only toJson(), like a model from an older generator
+class MapRow {
+  int calls = 0;
+
+  Map<String, dynamic> toJson() {
+    calls++;
+    return <String, dynamic>{
+      'name': 'Tom & <Ann> "q" \'s\' \u2014 \u{1F600}',
+      'age': 42,
+      'none': null,
+      'score': 1.5,
+      'live': true,
+      'created_at': DateTime.utc(2024, 5, 17, 3).toIso8601String(),
+      'meta': <String, dynamic>{'a': 1, 'b': '<b>'},
+      'items': <Map<String, dynamic>>[
+        <String, dynamic>{'x': 'one'},
+        <String, dynamic>{'x': 'two & three'},
+      ],
+    };
+  }
+}
+
+/// the same row, with readJson() as the generator of dox_builder writes
+/// it: `hidden` keys and keys it does not know give `missing`
+class ReadRow extends MapRow implements JsonReadable {
+  List<String> hidden = <String>['none'];
+
+  @override
+  Object? readJson(String key, Object? missing) {
+    if (hidden.contains(key)) return missing;
+    Map<String, dynamic> json = super.toJson();
+    calls--;
+    return json.containsKey(key) ? json[key] : missing;
   }
 }
 
@@ -216,6 +253,27 @@ void _byteTests() {
     );
     Map<String, Object?> data = <String, Object?>{'text': text};
     expect(engine.renderBytes('main', data), utf8.encode(escapeHtml(text)));
+  });
+
+  test('escapes surrogates and look-alike code units as escapeHtml', () {
+    // U+0166 and U+013C end in the same 6 bits as `&` and `<`
+    for (String text in <String>[
+      '\u{1F600}<&>\u{1F44D}\u{1F3FD}',
+      'high \uD83D alone',
+      'low \uDE00 alone',
+      'at the end \uD83D',
+      '\uDE00 at the start',
+      '\u0166 \u013C \u0126 \u0122 \u0127 \u013E & <',
+    ]) {
+      ViewEngine engine = ViewEngine(
+        MemoryTemplateLoader(<String, String>{'main': '{{ text }}'}),
+      );
+      expect(
+        engine.renderBytes('main', <String, Object?>{'text': text}),
+        utf8.encode(escapeHtml(text)),
+        reason: text,
+      );
+    }
   });
 
   test('a big page grows the buffer', () {
@@ -565,6 +623,40 @@ void _tests() {
       );
       expect(a.calls, 1);
       expect(b.calls, 1);
+    });
+
+    test('readJson() gives the same page as toJson()', () {
+      const String page =
+          '{{ r.name }}|{{{ r.name }}}|{{ r.age }}|{{ r.none }}|'
+          '{{ r.score }}|{{ r.live }}|{{ r.created_at }}|{{ r.meta }}|'
+          '{{ r.meta.b }}|@each(i in r.items){{ i.x }},@end|'
+          '{{ r.items.length }}|{{ r.length }}|{{ r.keys }}|'
+          '{{ r.missing ?? "default" }}|@if(r.live) yes @end';
+      MapRow plain = MapRow();
+      ReadRow read = ReadRow();
+      ViewEngine engine = ViewEngine(
+        MemoryTemplateLoader(<String, String>{'main': page}),
+      );
+      List<int> want = engine.renderBytes('main', <String, Object?>{
+        'r': plain,
+      });
+      expect(engine.renderBytes('main', <String, Object?>{'r': read}), want);
+      expect(
+        engine.render('main', <String, Object?>{'r': read}),
+        utf8.decode(want),
+      );
+    });
+
+    test('readJson() reads with no toJson()', () {
+      ReadRow read = ReadRow()..hidden = <String>[];
+      expect(
+        render('{{ r.age }} {{ r.meta.a }}', <String, Object?>{'r': read}),
+        '42 1',
+      );
+      expect(read.calls, 0);
+      // a key it does not know: the map of toJson()
+      expect(render('{{ r.length }}', <String, Object?>{'r': read}), '8');
+      expect(read.calls, 1);
     });
 
     test('toJson() runs once per object in one render', () {
