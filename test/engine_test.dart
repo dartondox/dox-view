@@ -64,6 +64,27 @@ class ReadRow extends MapRow implements JsonReadable {
   }
 }
 
+/// a row with a relation and a computed value, with readJson() for its
+/// columns only, as the generator of dox_builder writes it
+class _ColumnRow implements JsonReadable {
+  int calls = 0;
+  int labels = 0;
+
+  int get label => ++labels;
+
+  Map<String, dynamic> toJson() {
+    calls++;
+    return <String, dynamic>{
+      'id': 7,
+      'author': <String, dynamic>{'name': 'Ann', 'mail': 'a@b'},
+      'label': label,
+    };
+  }
+
+  @override
+  Object? readJson(String key, Object? missing) => key == 'id' ? 7 : missing;
+}
+
 class Shout implements ViewDirective {
   @override
   Object? render(List<Object?> args, Scope scope) =>
@@ -657,6 +678,21 @@ void _tests() {
       // a key it does not know: the map of toJson()
       expect(render('{{ r.length }}', <String, Object?>{'r': read}), '8');
       expect(read.calls, 1);
+    });
+
+    test('relation and computed keys: toJson() once per render', () {
+      // like a generated model: readJson() knows the columns only
+      _ColumnRow row = _ColumnRow();
+      expect(
+        render(
+          '{{ r.id }} {{ r.author.name }} {{ r.author.mail }} '
+          '{{ r.label }} {{ r.label }} {{ r.id }}',
+          <String, Object?>{'r': row},
+        ),
+        '7 Ann a@b 1 1 7',
+      );
+      expect(row.calls, 1);
+      expect(row.labels, 1);
     });
 
     test('toJson() runs once per object in one render', () {
