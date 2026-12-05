@@ -1,3 +1,8 @@
+## Unreleased
+
+- Faster: `{{ }}` escapes the text with a shorter loop. On the HttpArena fortunes page (201 rows), the escape goes from 42 µs to 25 µs. The bytes of the page do not change.
+- Faster: a template that reads many fields of a model calls `toJson()` of the model one time for each render. The engine now keeps that map in a small table for the render, and it does a quick check for the last model first. On the fortunes test, this change gives 6% more requests a second (5.92K to 6.28K, server on 2 cores).
+
 ## 3.2.1
 
 - Faster: `view()` renders the page directly to UTF-8 bytes. It escapes and encodes the text in one pass. On the HttpArena fortunes page (201 rows, 25 kB), the render and the encode go from 199 µs to 67 µs. The fortunes test does 35% more requests a second on 4 server cores. The bytes of the page do not change. `getContent()` of the response still gives the text, so a middleware that reads the page works the same. This needs `DoxResponse.contentBytes()`, which comes in the next dox_core release.

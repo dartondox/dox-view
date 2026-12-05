@@ -208,6 +208,16 @@ void _byteTests() {
     expect(utf8.decode(engine.renderBytes('outer')), 'a INNER b');
   });
 
+  test('escapes each ASCII code unit and non-ASCII as escapeHtml', () {
+    String ascii = String.fromCharCodes(List<int>.generate(128, (int i) => i));
+    String text = '$ascii\u0080\u07FF\u0800\u2014\uD7FF\uE000\uFFFF';
+    ViewEngine engine = ViewEngine(
+      MemoryTemplateLoader(<String, String>{'main': '{{ text }}'}),
+    );
+    Map<String, Object?> data = <String, Object?>{'text': text};
+    expect(engine.renderBytes('main', data), utf8.encode(escapeHtml(text)));
+  });
+
   test('a big page grows the buffer', () {
     ViewEngine engine = ViewEngine(
       MemoryTemplateLoader(<String, String>{
@@ -541,6 +551,20 @@ void _tests() {
       expect(engine.render('main'), '0');
       counter.value = 5;
       expect(engine.render('main'), '5');
+    });
+
+    test('toJson() runs once per object, read in turns', () {
+      Counter a = Counter()..value = 1;
+      Counter b = Counter()..value = 2;
+      expect(
+        render(
+          '{{ a.value }}{{ b.value }}{{ a.value }}{{ b.value }}',
+          <String, Object?>{'a': a, 'b': b},
+        ),
+        '1212',
+      );
+      expect(a.calls, 1);
+      expect(b.calls, 1);
     });
 
     test('toJson() runs once per object in one render', () {
