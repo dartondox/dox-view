@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'expression.dart' show jsonCache;
+import 'expression.dart' show JsonCache, jsonCache;
 import 'nodes.dart';
 import 'safe_string.dart';
 import 'scope.dart';
@@ -171,8 +171,8 @@ class ViewEngine {
     Scope sharedScope = shared.isEmpty ? globals : Scope(shared, globals);
     // a new toJson() cache for this render; keep the outer one for a
     // render inside a render
-    Expando<Map<Object?, Object?>>? outer = jsonCache;
-    jsonCache = Expando<Map<Object?, Object?>>();
+    JsonCache? outer = jsonCache;
+    jsonCache = JsonCache();
     RenderContext ctx = RenderContext(this, sharedScope);
     try {
       ctx.renderTemplate(

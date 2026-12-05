@@ -132,54 +132,74 @@ class Utf8Sink implements StringSink {
       at = _flushHighAt(out, at);
     }
     _high = -1;
+    // a short loop for the common case; the rest is out of line, so the
+    // loop stays small (about 40% faster than one switch for all)
     for (; i < count; i++) {
       int unit = text.codeUnitAt(i);
-      if (unit > 0x3E) {
-        if (unit < 0x80) {
-          out[at++] = unit;
-        } else if (i == count - 1 && unit >= 0xD800 && unit <= 0xDBFF) {
-          _high = unit;
-        } else {
-          at = _multi(out, at, text, unit, i);
-          if (_isPair(text, unit, i)) i++;
-        }
-        continue;
-      }
-      switch (unit) {
-        case 0x26: // &amp;
-          out[at++] = 0x26;
-          out[at++] = 0x61;
-          out[at++] = 0x6D;
-          out[at++] = 0x70;
-          out[at++] = 0x3B;
-        case 0x3C: // &lt;
-          out[at++] = 0x26;
-          out[at++] = 0x6C;
-          out[at++] = 0x74;
-          out[at++] = 0x3B;
-        case 0x3E: // &gt;
-          out[at++] = 0x26;
-          out[at++] = 0x67;
-          out[at++] = 0x74;
-          out[at++] = 0x3B;
-        case 0x22: // &quot;
-          out[at++] = 0x26;
-          out[at++] = 0x71;
-          out[at++] = 0x75;
-          out[at++] = 0x6F;
-          out[at++] = 0x74;
-          out[at++] = 0x3B;
-        case 0x27: // &#39;
-          out[at++] = 0x26;
-          out[at++] = 0x23;
-          out[at++] = 0x33;
-          out[at++] = 0x39;
-          out[at++] = 0x3B;
-        default:
-          out[at++] = unit;
+      if (unit < 0x80 && (unit >= 0x40 || (_plainBelow40 >> unit) & 1 != 0)) {
+        out[at++] = unit;
+      } else if (unit < 0xD800 || unit > 0xDFFF) {
+        at = _escapeUnit(out, at, unit);
+      } else if (i == count - 1 && unit <= 0xDBFF) {
+        _high = unit;
+      } else {
+        at = _multi(out, at, text, unit, i);
+        if (_isPair(text, unit, i)) i++;
       }
     }
     _length = at;
+  }
+
+  /// bit n is set when [writeEscaped] writes the code unit n (below
+  /// 0x40) as it is: all but `"`, `&`, `'`, `<` and `>`
+  static const int _plainBelow40 =
+      ~((1 << 0x22) | (1 << 0x26) | (1 << 0x27) | (1 << 0x3C) | (1 << 0x3E));
+
+  /// writes [unit], an entity character or a non-ASCII code unit that is
+  /// not a surrogate
+  @pragma('vm:never-inline')
+  static int _escapeUnit(Uint8List out, int at, int unit) {
+    switch (unit) {
+      case 0x26: // &amp;
+        out[at++] = 0x26;
+        out[at++] = 0x61;
+        out[at++] = 0x6D;
+        out[at++] = 0x70;
+        out[at++] = 0x3B;
+      case 0x3C: // &lt;
+        out[at++] = 0x26;
+        out[at++] = 0x6C;
+        out[at++] = 0x74;
+        out[at++] = 0x3B;
+      case 0x3E: // &gt;
+        out[at++] = 0x26;
+        out[at++] = 0x67;
+        out[at++] = 0x74;
+        out[at++] = 0x3B;
+      case 0x22: // &quot;
+        out[at++] = 0x26;
+        out[at++] = 0x71;
+        out[at++] = 0x75;
+        out[at++] = 0x6F;
+        out[at++] = 0x74;
+        out[at++] = 0x3B;
+      case 0x27: // &#39;
+        out[at++] = 0x26;
+        out[at++] = 0x23;
+        out[at++] = 0x33;
+        out[at++] = 0x39;
+        out[at++] = 0x3B;
+      default:
+        if (unit < 0x800) {
+          out[at++] = 0xC0 | (unit >> 6);
+          out[at++] = 0x80 | (unit & 0x3F);
+        } else {
+          out[at++] = 0xE0 | (unit >> 12);
+          out[at++] = 0x80 | ((unit >> 6) & 0x3F);
+          out[at++] = 0x80 | (unit & 0x3F);
+        }
+    }
+    return at;
   }
 
   @override

@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'safe_string.dart';
 import 'scope.dart';
 import 'view_directive.dart';
@@ -318,7 +320,34 @@ String stringify(Object? value) => switch (value) {
 /// `toJson()` of objects, made once per object in one render.
 /// `ViewEngine.render` sets a new one for each render, so a change to an
 /// object between two renders shows. Null outside a render: no cache.
-Expando<Map<Object?, Object?>>? jsonCache;
+JsonCache? jsonCache;
+
+/// The `toJson()` maps of one render, by object identity. A plain map,
+/// not an `Expando`: it lives for one render only, and an `Expando` costs
+/// a weak entry for each object. `{{ row.id }} {{ row.name }}` reads the
+/// same object again, so the last one is checked first.
+class JsonCache {
+  final Map<Object, Map<Object?, Object?>> _maps =
+      HashMap<Object, Map<Object?, Object?>>.identity();
+  Object? _lastKey;
+  Map<Object?, Object?>? _lastMap;
+
+  Map<Object?, Object?>? operator [](Object key) {
+    if (identical(key, _lastKey)) return _lastMap;
+    Map<Object?, Object?>? map = _maps[key];
+    if (map != null) {
+      _lastKey = key;
+      _lastMap = map;
+    }
+    return map;
+  }
+
+  void operator []=(Object key, Map<Object?, Object?> map) {
+    _maps[key] = map;
+    _lastKey = key;
+    _lastMap = map;
+  }
+}
 
 /// [target] as a map: a map, or an object with `toJson()`
 Map<Object?, Object?>? _asMap(Object? target) {
@@ -331,7 +360,7 @@ Map<Object?, Object?>? _asMap(Object? target) {
       target is Record) {
     return null;
   }
-  Expando<Map<Object?, Object?>>? cache = jsonCache;
+  JsonCache? cache = jsonCache;
   Map<Object?, Object?>? cached = cache?[target];
   if (cached != null) return cached;
   Object? json;
