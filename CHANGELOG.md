@@ -1,4 +1,4 @@
-## Unreleased
+## 3.2.2
 
 - Faster: `{{ post.title }}` on a model reads the value of a column with `readJson()` of the model (`JsonReadable`), and not from the map of `toJson()`. A relation or a computed value comes from the `toJson()` map of the render, as before. The page does not change. A model from an older dox_builder, or a class with only `toJson()`, uses the map as before. On the HttpArena fortunes test (201 rows, server on 2 cores), this change gives 6.65K to 8.37K requests a second. Run build_runner again to get it.
 - Faster: `{{ }}` escapes the text with a shorter loop. On the HttpArena fortunes page (201 rows), the escape goes from 42 µs to 25 µs. The bytes of the page do not change.
