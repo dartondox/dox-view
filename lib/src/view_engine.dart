@@ -12,6 +12,12 @@ import 'utf8_sink.dart';
 import 'view_directive.dart';
 import 'view_exception.dart';
 
+/// a function that gets each page render, see [ViewEngine.renderListener]
+typedef ViewRenderListener = void Function(
+  String name,
+  Map<String, Object?> data,
+);
+
 /// Parses and renders templates. Use `View` in a Dox app; use this
 /// class to render templates on their own.
 /// ```
@@ -20,12 +26,6 @@ import 'view_exception.dart';
 /// }));
 /// engine.render('hello', <String, Object?>{'name': 'Dox'}); // Hello Dox!
 /// ```
-/// a function that gets each page render, see [ViewEngine.renderListener]
-typedef ViewRenderListener = void Function(
-  String name,
-  Map<String, Object?> data,
-);
-
 class ViewEngine {
   /// Called before each [render] and [renderBytes] of every engine, with
   /// the template name and its data, eg. for a debug tool. Not for the
