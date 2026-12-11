@@ -1,3 +1,7 @@
+## Unreleased
+
+- New: `ViewEngine.renderListener`, a function that gets the name and the data of each `render` and `renderBytes`. Null by default: then the cost is one null check.
+
 ## 3.2.2
 
 - Faster: `{{ post.title }}` on a model reads the value of a column with `readJson()` of the model (`JsonReadable`), and not from the map of `toJson()`. A relation or a computed value comes from the `toJson()` map of the render, as before. The page does not change. A model from an older dox_builder, or a class with only `toJson()`, uses the map as before. On the HttpArena fortunes test (201 rows, server on 2 cores), this change gives 6.65K to 8.37K requests a second. Run build_runner again to get it.
