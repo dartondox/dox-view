@@ -1,4 +1,4 @@
-## Unreleased
+## 3.2.3
 
 - New: `ViewEngine.renderListener`, a function that gets the name and the data of each `render` and `renderBytes`. Null by default: then the cost is one null check.
 
