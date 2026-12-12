@@ -12,6 +12,12 @@ import 'utf8_sink.dart';
 import 'view_directive.dart';
 import 'view_exception.dart';
 
+/// a function that gets each page render, see [ViewEngine.renderListener]
+typedef ViewRenderListener = void Function(
+  String name,
+  Map<String, Object?> data,
+);
+
 /// Parses and renders templates. Use `View` in a Dox app; use this
 /// class to render templates on their own.
 /// ```
@@ -21,6 +27,20 @@ import 'view_exception.dart';
 /// engine.render('hello', <String, Object?>{'name': 'Dox'}); // Hello Dox!
 /// ```
 class ViewEngine {
+  /// Called before each [render] and [renderBytes] of every engine, with
+  /// the template name and its data, eg. for a debug tool. Not for the
+  /// components inside. An error in it is dropped. Null by default: then
+  /// the cost is one null check.
+  static ViewRenderListener? renderListener;
+
+  static void _tell(String name, Map<String, Object?> data) {
+    try {
+      renderListener?.call(name, data);
+    } catch (_) {
+      // a listener never fails the render
+    }
+  }
+
   ViewEngine(
     this.loader, {
     this.cache = true,
@@ -126,6 +146,7 @@ class ViewEngine {
     Map<String, Object?> data = const <String, Object?>{},
     Map<String, Object?> shared = const <String, Object?>{},
   ]) {
+    if (renderListener != null) _tell(name, data);
     StringBuffer out = StringBuffer();
     RenderContext ctx = _render(name, data, shared, out);
     return ctx.finish(out.toString());
@@ -139,6 +160,7 @@ class ViewEngine {
     Map<String, Object?> data = const <String, Object?>{},
     Map<String, Object?> shared = const <String, Object?>{},
   ]) {
+    if (renderListener != null) _tell(name, data);
     // one buffer for the renders of this engine. A render inside a
     // render (eg. in a directive) gets a new one.
     Utf8Sink out = _spare ?? Utf8Sink(4096);
