@@ -1,7 +1,6 @@
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'expression.dart';
 import 'safe_string.dart';
@@ -88,7 +87,11 @@ class RenderContext {
     if (value is SafeString) {
       out.write(value.value);
     } else if (out is Utf8Sink) {
-      out.writeEscaped(text(value));
+      if (value is int) {
+        out.writeInt(value);
+      } else {
+        out.writeEscaped(text(value));
+      }
     } else {
       writeEscapedHtml(out, text(value));
     }
@@ -199,7 +202,9 @@ class TextNode extends Node {
   /// [text] as UTF-8, made the first time a page renders to bytes. Null
   /// when the text starts or ends with half of a surrogate pair: the
   /// text next to it can hold the other half.
-  late final Uint8List? bytes = _edgeSurrogate(text) ? null : utf8.encode(text);
+  late final Utf8Part? bytes = _edgeSurrogate(text)
+      ? null
+      : Utf8Part(utf8.encode(text));
 
   static bool _edgeSurrogate(String text) {
     if (text.isEmpty) return false;
@@ -211,9 +216,9 @@ class TextNode extends Node {
 
   @override
   void render(RenderContext ctx, Scope scope, StringSink out) {
-    Uint8List? bytes;
+    Utf8Part? bytes;
     if (out is Utf8Sink && (bytes = this.bytes) != null) {
-      out.addBytes(bytes!);
+      out.addPart(bytes!);
     } else {
       out.write(text);
     }
