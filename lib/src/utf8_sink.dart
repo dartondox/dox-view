@@ -53,21 +53,33 @@ class Utf8Sink implements StringSink {
   String takeText() {
     _flushHigh();
     Uint8List bytes = Uint8List.sublistView(_buffer, 0, _length);
-    if (!_lone) return utf8.decode(bytes);
+    if (!_lone) return _decode(bytes);
     StringBuffer text = StringBuffer();
     int start = 0;
     for (int i = 0; i + 2 < bytes.length; i++) {
       if (bytes[i] != 0xED || bytes[i + 1] < 0xA0) continue;
       text
-        ..write(utf8.decode(Uint8List.sublistView(bytes, start, i)))
+        ..write(_decode(Uint8List.sublistView(bytes, start, i)))
         ..writeCharCode(
           0xD000 | ((bytes[i + 1] & 0x3F) << 6) | (bytes[i + 2] & 0x3F),
         );
       i += 2;
       start = i + 1;
     }
-    text.write(utf8.decode(Uint8List.sublistView(bytes, start)));
+    text.write(_decode(Uint8List.sublistView(bytes, start)));
     return text.toString();
+  }
+
+  /// [bytes] as text. `utf8.decode` drops a U+FEFF at the start, but here
+  /// it is a part of the page.
+  static String _decode(Uint8List bytes) {
+    String text = utf8.decode(bytes);
+    bool mark =
+        bytes.length > 2 &&
+        bytes[0] == 0xEF &&
+        bytes[1] == 0xBB &&
+        bytes[2] == 0xBF;
+    return mark ? '\uFEFF$text' : text;
   }
 
   /// start again, with the same buffer

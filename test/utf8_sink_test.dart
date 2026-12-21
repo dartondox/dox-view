@@ -54,6 +54,12 @@ void main() {
     }
   });
 
+  test('takeText keeps a U+FEFF at the start and after half a pair', () {
+    for (String text in <String>['\uFEFFa', '\uFEFF', 'a\uD800\uFEFFb']) {
+      expect((Utf8Sink()..write(text)).takeText(), text);
+    }
+  });
+
   test('each entity at each place of 8 characters', () {
     for (int unit = 0; unit < 0x80; unit++) {
       for (int at = 0; at < 17; at++) {
