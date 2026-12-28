@@ -130,6 +130,39 @@ void main() {
     );
   });
 
+  test('a field with the name of a @let in a branch keeps its value', () async {
+    for (String source in <String>[
+      "@user\n@if(x)\n@let(tone = 'warm')\n@end\nTone: {{ tone }}\n@end",
+      "@user\n@each(i in x)\n@else\n@let(tone = 'warm')\n@end\n"
+          'Tone: {{ tone }}\n@end',
+    ]) {
+      (TestBuilderResult, String?) built = await _build(
+        _class('final Object x; final String tone;'),
+        template: source.replaceFirst('Tone', '{{ inherited }}Tone'),
+      );
+      expect(built.$2, contains("'tone': this.tone"));
+      expect(_warnings, isEmpty);
+      // the class has no such field: no error, the @let makes it
+      built = await _build(
+        _class('final Object x;'),
+        template: source.replaceFirst('Tone', '{{ inherited }}Tone'),
+      );
+      expect(built.$2, isNot(contains('this.tone')));
+    }
+  });
+
+  test('the fields of a primary constructor are variables', () async {
+    (TestBuilderResult, String?) built = await _build('''
+import 'package:dox_view/prompt.dart';
+part 'reply_prompt.g.dart';
+@Prompt('support/reply')
+class const ReplyPrompt({required final String x, final int unused = 1});
+''', template: '@user\n{{ x }}\n@end');
+    expect(built.$1.errors, isEmpty);
+    expect(built.$2, contains("'x': this.x"));
+    expect(_warnings.single, contains('the field "unused"'));
+  });
+
   test('a syntax error has the file and the line', () async {
     expect(
       await _errors(_class(''), template: '@user\n\n@if(a\n@end'),

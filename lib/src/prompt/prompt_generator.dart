@@ -58,7 +58,7 @@ class PromptGenerator extends GeneratorForAnnotation<Prompt> {
 
     List<String> unknown = <String>[
       for (PromptVariable variable in used)
-        if (!fields.contains(variable.name))
+        if (!variable.maybeMade && !fields.contains(variable.name))
           '$path:${variable.line}: "${variable.name}" is not a public field '
               'of $className.',
     ];
@@ -66,7 +66,8 @@ class PromptGenerator extends GeneratorForAnnotation<Prompt> {
       throw InvalidGenerationSourceError(unknown.join('\n'), element: element);
     }
     Set<String> names = <String>{
-      for (PromptVariable variable in used) variable.name,
+      for (PromptVariable variable in used)
+        if (fields.contains(variable.name)) variable.name,
     };
     for (String field in fields.difference(names)) {
       log.warning('$path does not use the field "$field" of $className.');
@@ -105,8 +106,11 @@ extension \$$className on $className {
         );
       }
       for (FieldElement field in type.element.fields) {
-        if (!field.isOriginDeclaration || field.isStatic) continue;
-        if (!field.isPrivate) names.add(field.name!);
+        // the second one: a field of a primary constructor
+        bool declared =
+            field.isOriginDeclaration || field.isOriginDeclaringFormalParameter;
+        if (!declared || field.isStatic || field.isPrivate) continue;
+        names.add(field.name!);
       }
     }
     return names;

@@ -1,5 +1,6 @@
 import 'package:dox_view/dox_view.dart';
 import 'package:dox_view/prompt.dart';
+import 'package:dox_view/src/prompt/prompt_template.dart' show PromptVariable;
 import 'package:test/test.dart';
 
 import 'fixtures/reply_prompt.dart';
@@ -20,10 +21,11 @@ Matcher _fails(String text, int line) => throwsA(
       .having((ViewException e) => e.line, 'line', line),
 );
 
-/// the variables of [source] as `name:line`
+/// the variables of [source] as `name:line`, with a `?` for a name that a
+/// `@let` can make
 List<String> _variables(String source) => <String>[
-  for (({String name, int line}) use in PromptTemplate('t', source).variables)
-    '${use.name}:${use.line}',
+  for (PromptVariable use in PromptTemplate('t', source).variables)
+    '${use.name}:${use.line}${use.maybeMade ? '?' : ''}',
 ];
 
 void main() {
@@ -75,6 +77,17 @@ void main() {
 
     test('bad structure fails with the line', () {
       expect(() => _render('\n\nhello\n@user\n@end'), _fails('top level', 3));
+      for (String end in <String>['\n', '\r\n']) {
+        expect(
+          () => _render('@user$end@end${end}hello'),
+          _fails('top level', 3),
+        );
+        expect(
+          () => _render('@user$end@end$end$end  hello'),
+          _fails('top level', 4),
+        );
+      }
+      expect(() => _render('@user\n@end hello'), _fails('top level', 2));
       expect(
         () => _render('@user\n@end\n@if(a)\n@end'),
         _fails('top level', 3),
@@ -164,6 +177,25 @@ void main() {
     });
   });
 
+  test('a value shows when the branch with its @let does not run', () {
+    PromptTemplate prompt = PromptTemplate(
+      't',
+      "@user\n@if(x)\n@let(tone = 'warm')\n@end\nTone: {{ tone }}\n@end",
+    );
+    for ((bool, String) round in <(bool, String)>[
+      (false, 'Tone: formal'),
+      (true, 'Tone: warm'),
+    ]) {
+      expect(
+        prompt
+            .render(<String, Object?>{'x': round.$1, 'tone': 'formal'})
+            .single
+            .text,
+        round.$2,
+      );
+    }
+  });
+
   group('variables', () {
     test('every place of an expression, with its line', () {
       expect(
@@ -193,12 +225,28 @@ void main() {
       );
     });
 
-    test('a @let in a branch is there after the @if, not in the @else', () {
+    test('a name that only some branches make is still read', () {
+      expect(
+        _variables(
+          '@user\n@if(a)\n@let(b = 1)\n@else\n@let(b = 2)\n@end\n{{ b }}\n@end',
+        ),
+        <String>['a:2'],
+      );
+      expect(
+        _variables(
+          '@user\n@each(x in xs)\n@let(b = 1)\n@else\n@let(c = 2)\n@end\n'
+          '{{ b }}{{ c }}\n@let(c = 3)\n{{ c }}\n@end',
+        ),
+        <String>['xs:2', 'b:7', 'c:7?'],
+      );
+    });
+
+    test('a @let in a branch is not there in the @else', () {
       expect(
         _variables(
           '@user\n@if(a)\n@let(b = 1)\n@else\n{{ b }}\n@end\n{{ b }}\n@end',
         ),
-        <String>['a:2', 'b:5'],
+        <String>['a:2', 'b:5', 'b:7?'],
       );
     });
   });

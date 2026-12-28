@@ -3,7 +3,7 @@
 - New: typed prompt templates, in `package:dox_view/prompt.dart`. A prompt is a file in `resources/prompts/`, with the syntax of a view and the blocks `@system` and `@user`. A class with `@Prompt('support/reply')` has the variables as fields. The builder writes `messages()`, which gives a `List<PromptMessage>`. Each message has a `PromptRole` and a text.
 - The build fails when the template uses a variable that is not a public field of the class. The error gives the file and the line. A field that the template does not use gives a warning.
 - The text of a prompt is not escaped. A value cannot add or close a block, because the template is parsed before the values go in.
-- The templates must be part of the build. Add `resources/prompts/**` to `additional_public_assets` in the `build.yaml` of your app.
+- The templates must be part of the build. Add `resources/prompts/**` to `additional_public_assets` in the `build.yaml` of your app. The builder reads the classes in `lib/`.
 - Tags for HTML pages, like `@include` and `@csrf`, do not work in a prompt. The build fails when a prompt has one. In a view, `@system` and `@user` stay text, as before.
 - New dependencies: `analyzer`, `build` and `source_gen`. Only the builder uses them. They are not in the compiled app.
 

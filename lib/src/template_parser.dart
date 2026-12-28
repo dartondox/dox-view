@@ -674,7 +674,11 @@ class TemplateParser {
     }
     if (_pos < _tokens.length && _tokens[_pos].kind == TokenKind.text) {
       Token next = _tokens[_pos];
-      next.value = next.value.replaceFirst(_lineStart, '');
+      Match? rest = _lineStart.firstMatch(next.value);
+      if (rest != null) {
+        if (rest[0]!.endsWith('\n')) next.line++;
+        next.value = next.value.substring(rest.end);
+      }
     }
   }
 

@@ -81,29 +81,33 @@ class PromptTemplate {
     ];
   }
 
-  /// The variables that the template reads and does not make with `@let`
-  /// or `@each`, with the line of each use.
+  /// The variables that the template reads from the outside, with the line
+  /// of each use. A name that `@let` or `@each` always makes before the use
+  /// is not one.
   List<PromptVariable> get variables {
     _VariableFinder finder = _VariableFinder(_exprLines);
     for (MessageNode block in _blocks) {
-      finder.nodes(block.body, <String>{});
+      finder.nodes(block.body, <String, bool>{});
     }
     return finder.found;
   }
 }
 
-/// The use of a variable in a prompt template.
-typedef PromptVariable = ({String name, int line});
+/// The use of a variable in a prompt template. With [maybeMade], a `@let`
+/// in a branch can make it before the use. When that branch does not run,
+/// the value comes from the outside.
+typedef PromptVariable = ({String name, int line, bool maybeMade});
 
 /// Walks a prompt in the order of the render, with the names that `@let`
-/// and `@each` made so far.
+/// and `@each` made so far: true when every way through the template makes
+/// the name, false when only some branches do.
 class _VariableFinder {
   _VariableFinder(this._lines);
 
   final Map<Expr, int> _lines;
   final List<PromptVariable> found = <PromptVariable>[];
 
-  void nodes(List<Node> nodes, Set<String> made) {
+  void nodes(List<Node> nodes, Map<String, bool> made) {
     for (Node node in nodes) {
       switch (node) {
         case TextNode():
@@ -111,30 +115,33 @@ class _VariableFinder {
         case OutputNode():
           _expr(node.expr, made, node.line);
         case IfNode():
-          // `@let` in a branch is there after the @if too, but not in the
-          // next branch
-          Set<String> after = <String>{};
+          List<Map<String, bool>> ends = <Map<String, bool>>[];
           for ((Expr, List<Node>) branch in node.branches) {
             _expr(branch.$1, made, node.line);
-            after.addAll(_branch(branch.$2, made));
+            ends.add(_branch(branch.$2, made));
           }
-          after.addAll(_branch(node.otherwise, made));
-          made.addAll(after);
+          ends.add(_branch(node.otherwise, made));
+          _join(made, ends);
         case EachNode():
           _expr(node.iterable, made, node.line);
-          this.nodes(node.body, <String>{
+          this.nodes(node.body, <String, bool>{
             ...made,
-            node.item,
-            ?node.key,
-            r'$loop',
+            node.item: true,
+            ?node.key: true,
+            r'$loop': true,
           });
-          this.nodes(node.otherwise, made);
+          // the body has its own scope. @else has not, but it runs only for
+          // an empty list.
+          _join(made, <Map<String, bool>>[
+            <String, bool>{...made},
+            _branch(node.otherwise, made),
+          ]);
         case LetNode():
           _expr(node.value, made, node.line);
           if (node.assign) {
             _use(node.name, made, node.line);
           } else {
-            made.add(node.name);
+            made[node.name] = true;
           }
         default:
           // the parser stops on the other tags
@@ -144,17 +151,28 @@ class _VariableFinder {
   }
 
   /// the names there are after [body], which starts with the names [made]
-  Set<String> _branch(List<Node> body, Set<String> made) {
-    Set<String> inner = <String>{...made};
+  Map<String, bool> _branch(List<Node> body, Map<String, bool> made) {
+    Map<String, bool> inner = <String, bool>{...made};
     nodes(body, inner);
     return inner;
   }
 
-  void _use(String name, Set<String> made, int line) {
-    if (!made.contains(name)) found.add((name: name, line: line));
+  /// [made] after one of the branches ran. [ends] has the names of each one.
+  static void _join(Map<String, bool> made, List<Map<String, bool>> ends) {
+    for (Map<String, bool> end in ends) {
+      for (String name in end.keys) {
+        made[name] = ends.every((Map<String, bool> e) => e[name] ?? false);
+      }
+    }
   }
 
-  void _expr(Expr expr, Set<String> made, int line) {
+  void _use(String name, Map<String, bool> made, int line) {
+    bool? always = made[name];
+    if (always == true) return;
+    found.add((name: name, line: line, maybeMade: always == false));
+  }
+
+  void _expr(Expr expr, Map<String, bool> made, int line) {
     line = _lines[expr] ?? line;
     List<Expr> parts;
     switch (expr) {
