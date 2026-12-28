@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'expression.dart';
+import 'prompt/prompt_message.dart';
 import 'safe_string.dart';
 import 'scope.dart';
 import 'utf8_sink.dart';
@@ -241,6 +242,18 @@ class OutputNode extends Node {
       ctx.writeEscaped(out, value);
     }
   }
+}
+
+/// `@system ... @end` or `@user ... @end` of a prompt
+class MessageNode extends Node {
+  const MessageNode(this.role, this.body, super.line);
+
+  final PromptRole role;
+  final List<Node> body;
+
+  @override
+  void render(RenderContext ctx, Scope scope, StringSink out) =>
+      ctx.renderNodes(body, scope, out);
 }
 
 /// `@if`, `@elseif`, `@else` and `@unless`
