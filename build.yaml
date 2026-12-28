@@ -1,0 +1,22 @@
+targets:
+  $default:
+    builders:
+      # this package has no @Prompt class of its own
+      dox_view:prompt:
+        enabled: false
+
+builders:
+  # messages() of each @Prompt class, in its .g.dart part. The app adds its
+  # templates to the build, in its own build.yaml:
+  #   additional_public_assets: ["resources/prompts/**"]
+  prompt:
+    import: "package:dox_view/builder.dart"
+    builder_factories: ["doxPromptBuilder"]
+    build_extensions: { ".dart": [".dox_prompt_generator.g.part"] }
+    auto_apply: dependents
+    build_to: cache
+    applies_builders: ["source_gen|combining_builder"]
+    # an app with a @Prompt class outside lib/ sets generate_for for
+    # dox_view:prompt in its own build.yaml
+    defaults:
+      generate_for: ["lib/**"]

@@ -8,7 +8,7 @@ import 'view_directive.dart';
 import 'view_exception.dart';
 
 /// An expression in `{{ }}` or in the `()` of a tag.
-abstract class Expr {
+sealed class Expr {
   const Expr();
 
   Object? evaluate(Scope scope);

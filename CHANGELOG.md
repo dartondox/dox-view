@@ -1,3 +1,12 @@
+## Unreleased
+
+- New: typed prompt templates, in `package:dox_view/prompt.dart`. A prompt is a file in `resources/prompts/`, with the syntax of a view and the blocks `@system` and `@user`. A class with `@Prompt('support/reply')` has the variables as fields. The builder writes `messages()`, which gives a `List<PromptMessage>`. Each message has a `PromptRole` and a text.
+- The build fails when the template uses a variable that is not a public field of the class. The error gives the file and the line. A field that the template does not use gives a warning.
+- The text of a prompt is not escaped. A value cannot add or close a block, because the template is parsed before the values go in.
+- The templates must be part of the build. Add `resources/prompts/**` to `additional_public_assets` in the `build.yaml` of your app. The builder reads the classes in `lib/`.
+- Tags for HTML pages, like `@include` and `@csrf`, do not work in a prompt. The build fails when a prompt has one. In a view, `@system` and `@user` stay text, as before.
+- New dependencies: `analyzer`, `build` and `source_gen`. Only the builder uses them. They are not in the compiled app.
+
 ## 3.3.0
 
 - Faster: `view()` writes the text of a page as UTF-8 in less time. It writes 8 ASCII characters at a time, and a number with no string. In a test with values of 200 characters or more, plain English text used approximately one third of the time, and Japanese text used approximately half the time. Text with many accents or many HTML entities uses approximately the same time as before. A short value of this type, or of 4 characters, can use some nanoseconds more. The bytes of the page do not change.

@@ -1,6 +1,7 @@
 import 'expression.dart';
 import 'lexer.dart';
 import 'nodes.dart';
+import 'prompt/prompt_message.dart';
 import 'view_directive.dart';
 import 'view_engine.dart';
 import 'view_exception.dart';
@@ -127,6 +128,29 @@ const Set<String> _blockDirectives = <String>{
   'csrf',
 };
 
+/// the blocks of a prompt, see [TemplateParser.prompt]. They are tags only
+/// alone on their line.
+const Map<String, PromptRole> _messageTags = <String, PromptRole>{
+  'system': PromptRole.system,
+  'user': PromptRole.user,
+};
+
+/// the other tags that work in a prompt. The rest write HTML, or need
+/// the request or the views folder.
+const Set<String> _promptTags = <String>{
+  'if',
+  'elseif',
+  'else',
+  'unless',
+  'isset',
+  'empty',
+  'each',
+  'let',
+  'assign',
+  'verbatim',
+  'end',
+};
+
 final RegExp _eachHeader = RegExp(
   r'^\s*(?:\(\s*([A-Za-z_$][\w$]*)\s*(?:,\s*([A-Za-z_$][\w$]*)\s*)?\)|([A-Za-z_$][\w$]*))\s+in\s+([\s\S]+)$',
 );
@@ -138,15 +162,28 @@ final RegExp _lineEnd = RegExp(r'[ \t]*$');
 
 /// Turns the tokens of a template into nodes.
 class TemplateParser {
-  TemplateParser(String name, String source, ViewEngine engine)
-    : this._(name, engine, Lexer(source, name));
+  TemplateParser(
+    String name,
+    String source,
+    ViewEngine engine, {
+    bool prompt = false,
+  }) : this._(name, engine, Lexer(source, name), prompt);
 
-  TemplateParser._(this.name, this.engine, Lexer lexer)
+  TemplateParser._(this.name, this.engine, Lexer lexer, this.prompt)
     : _tokens = lexer.tokenize(),
       _bladeRawLines = lexer.bladeRawLines;
 
   final String name;
   final ViewEngine engine;
+
+  /// true for a prompt: `@system` and `@user` are blocks, `{{ }}` does not
+  /// escape, and the tags for HTML pages are an error
+  final bool prompt;
+
+  /// the line of each expression of a prompt, for the check at build time.
+  /// A node only has the line of its first tag, so an `@elseif` needs this.
+  final Map<Expr, int> exprLines = <Expr, int>{};
+
   final List<Token> _tokens;
   final List<int> _bladeRawLines;
   int _pos = 0;
@@ -192,7 +229,9 @@ class TemplateParser {
         case TokenKind.text:
           nodes.add(TextNode(token.value, token.line));
         case TokenKind.output:
-          nodes.add(OutputNode(_expr(token.value, token), token.line));
+          nodes.add(
+            OutputNode(_expr(token.value, token), token.line, raw: prompt),
+          );
         case TokenKind.rawOutput:
           nodes.add(
             OutputNode(_expr(token.value, token), token.line, raw: true),
@@ -238,6 +277,9 @@ class TemplateParser {
   /// number of open blocks around it.
   bool _isTag(Token token, int index, int depth) {
     if (_tags.contains(token.name)) return true;
+    if (prompt && _messageTags.containsKey(token.name)) {
+      return token.standalone && token.args == null && !token.selfClosing;
+    }
     if (_blockDirectives.contains(token.name)) return token.standalone;
     bool custom = engine.directiveFor(token.name) != null;
     if (!custom && !_argDirectives.contains(token.name)) return false;
@@ -360,6 +402,17 @@ class TemplateParser {
     if (directive != null) {
       Expr call = DirectiveExpr(directive, _args(token, 0, 1 << 30));
       return OutputNode(call, token.line);
+    }
+    if (prompt) {
+      PromptRole? role = _messageTags[token.name];
+      if (role != null) return _message(token, role);
+      if (!_promptTags.contains(token.name)) {
+        throw _error(
+          '@${token.name} does not work in a prompt. '
+          'Write "@@${token.name}" to print it as text',
+          token,
+        );
+      }
     }
     switch (token.name) {
       case 'extends':
@@ -493,6 +546,20 @@ class TemplateParser {
     throw StateError('unknown tag @${token.name}');
   }
 
+  /// `@system ... @end` or `@user ... @end`, never inside another block. So
+  /// each part of a message is in the block that shows in the file.
+  Node _message(Token token, PromptRole role) {
+    if (_depth > 0) {
+      throw _error(
+        '@${token.name} can not be inside another block. Is an @end missing '
+        'before it? Write "@@${token.name}" to print it as text',
+        token,
+      );
+    }
+    List<Node> body = _body(const <String>{'end'}, token).$1;
+    return MessageNode(role, body, token.line);
+  }
+
   /// `@if` and the tags like it. Only `@if` has `@elseif`.
   Node _if(Token token, Expr condition) {
     List<(Expr, List<Node>)> branches = <(Expr, List<Node>)>[];
@@ -607,7 +674,11 @@ class TemplateParser {
     }
     if (_pos < _tokens.length && _tokens[_pos].kind == TokenKind.text) {
       Token next = _tokens[_pos];
-      next.value = next.value.replaceFirst(_lineStart, '');
+      Match? rest = _lineStart.firstMatch(next.value);
+      if (rest != null) {
+        if (rest[0]!.endsWith('\n')) next.line++;
+        next.value = next.value.substring(rest.end);
+      }
     }
   }
 
@@ -639,7 +710,9 @@ class TemplateParser {
 
   Expr _expr(String source, Token token) {
     try {
-      return ExprParser(source).parse();
+      Expr expr = ExprParser(source).parse();
+      if (prompt) exprLines[expr] = token.line;
+      return expr;
     } on ViewException catch (error) {
       throw _error(error.message, token);
     }

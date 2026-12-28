@@ -19,7 +19,9 @@ class Token {
   /// the text, the expression, or the source of the whole tag
   String value;
 
-  final int line;
+  /// where the token starts. The parser moves it when it removes the line
+  /// break at the start of a text.
+  int line;
 
   /// the tag name, eg. `if` or `form.input`
   final String name;
