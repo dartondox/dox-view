@@ -1,4 +1,4 @@
-## Unreleased
+## 3.3.0
 
 - Faster: `view()` writes the text of a page as UTF-8 in less time. It writes 8 ASCII characters at a time, and a number with no string. In a test with values of 200 characters or more, plain English text used approximately one third of the time, and Japanese text used approximately half the time. Text with many accents or many HTML entities uses approximately the same time as before. A short value of this type, or of 4 characters, can use some nanoseconds more. The bytes of the page do not change.
 - Fixed: a page with `@stack` lost the character U+FEFF at its start. Now `renderBytes()` keeps it, as `render()` does.
