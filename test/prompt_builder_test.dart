@@ -147,6 +147,7 @@ void main() {
         _class('final Object x;'),
         template: source.replaceFirst('Tone', '{{ inherited }}Tone'),
       );
+      expect(built.$1.succeeded, isTrue);
       expect(built.$2, isNot(contains('this.tone')));
     }
   });
